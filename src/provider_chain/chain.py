@@ -87,14 +87,14 @@ ProviderName = Literal["gemini", "ollama", "groq", "deepseek", "openrouter"]
 
 TASK_MODEL_MATRIX: dict[TaskType, dict[ProviderName, Optional[str]]] = {
     "ner": {
-        "gemini":     "gemini-2.0-flash",
+        "gemini":     "gemini-2.5-flash",  # v0.5.0 (2026-05-18): 2.0-flash free tier daily quota 常爆，切 2.5-flash 獨立 bucket
         "ollama":     "qwen2.5:7b",
         "groq":       "llama-3.3-70b-versatile",
         "deepseek":   "deepseek-chat",
         "openrouter": "openai/gpt-oss-120b:free",  # v0.4.0: 切到 free tier reasoning model（中文 NER 質量驗過）
     },
     "summary_zh": {
-        "gemini":     "gemini-2.0-flash",
+        "gemini":     "gemini-2.5-flash",
         "ollama":     "glm4:9b",
         "groq":       "llama-3.3-70b-versatile",
         "deepseek":   "deepseek-chat",
@@ -108,14 +108,14 @@ TASK_MODEL_MATRIX: dict[TaskType, dict[ProviderName, Optional[str]]] = {
         "openrouter": "openai/o1-mini",
     },
     "code": {
-        "gemini":     "gemini-2.0-flash",
+        "gemini":     "gemini-2.5-flash",
         "ollama":     "qwen2.5-coder:7b",
         "groq":       "llama-3.3-70b-versatile",
         "deepseek":   "deepseek-coder",
         "openrouter": "google/gemini-2.0-flash",
     },
     "vision": {
-        "gemini":     "gemini-2.0-flash",
+        "gemini":     "gemini-2.5-flash",
         "ollama":     "qwen2.5vl:7b",
         "groq":       None,
         "deepseek":   None,
