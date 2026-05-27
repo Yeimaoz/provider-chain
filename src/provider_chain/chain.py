@@ -140,18 +140,21 @@ PROVIDERS: list[ProviderName] = ["gemini", "openrouter", "groq", "deepseek", "ol
 LAST_USED: dict[str, str | None] = {"provider": None, "model": None, "task": None}
 
 # Per-task provider order override. Falls back to PROVIDERS if task missing.
-# Rationale (v0.4.0, 2026-05-06):
-#   - ner / summary_zh / code: gemini → groq → openrouter (free) → ollama
+# Rationale (v1.0.1, 2026-05-27):
+#   - All tasks: cloud-first, ollama 一律墊底 fallback。
 #       Gemini 1500 RPD 第一順位（量最大）
 #       Groq 100k TPD 第二（~111 篇/day）
 #       OpenRouter free (gpt-oss-120b:free) 第三（~50-200 req/day per account）
 #       Ollama 本機最後 fallback（debug 確認三個 cloud 全爆才用）
-#   - vision: gemini > ollama qwen2.5vl (local) > openrouter gemini fallback
+#   - vision / deep_reason: previously had ollama at tier 2 (qwen2.5vl / deepseek-r1
+#       本機 fallback); moved to last per v1.0.1 — local ollama service typically
+#       disabled (per consumer convention), so tier-2 ollama 只是 add 50-200ms
+#       conn-refused latency before falling through to next cloud provider.
 TASK_PROVIDERS: dict[TaskType, list[ProviderName]] = {
     "summary_zh":  ["gemini", "groq", "openrouter", "ollama"],
     "ner":         ["gemini", "groq", "openrouter", "ollama"],
-    "vision":      ["gemini", "ollama", "openrouter"],
-    "deep_reason": ["gemini", "ollama", "deepseek", "openrouter"],
+    "vision":      ["gemini", "openrouter", "ollama"],
+    "deep_reason": ["gemini", "deepseek", "openrouter", "ollama"],
     "code":        ["gemini", "groq", "openrouter", "ollama"],
 }
 
