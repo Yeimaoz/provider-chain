@@ -122,7 +122,7 @@ TASK_MODEL_MATRIX: dict[TaskType, dict[ProviderName, Optional[str]]] = {
         "openrouter": "google/gemini-2.0-flash",
     },
     "embedding": {
-        "gemini":     "text-embedding-004",
+        "gemini":     None,  # Gemini native API has no /v1beta/embeddings endpoint; not supported
         "ollama":     "bge-m3",
         "groq":       None,
         "deepseek":   None,

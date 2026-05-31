@@ -36,4 +36,8 @@ __all__ = [
     "PROVIDER_TIMEOUT",
 ]
 
-__version__ = "1.0.0"
+try:
+    from importlib.metadata import version as _meta_version
+    __version__ = _meta_version("provider-chain")
+except Exception:
+    __version__ = "1.0.1"
