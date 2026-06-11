@@ -50,7 +50,11 @@ def test_providers_dicts_consistent():
 
 
 def test_ask_returns_none_no_env(monkeypatch):
-    """When all provider env vars are missing, ask() should silently return None."""
+    """When all provider env vars are missing, ask() must silently return None.
+
+    The conftest autouse fixture resets _ENV_LOADED/_ENV_CACHE so that
+    monkeypatch.delenv actually takes effect inside _load_env_once().
+    """
     from provider_chain import ask, PROVIDER_ENDPOINTS
 
     for env_key, _ in PROVIDER_ENDPOINTS.values():
@@ -59,9 +63,8 @@ def test_ask_returns_none_no_env(monkeypatch):
     monkeypatch.setenv("LCZ_LLM_CHAIN_DISABLE_AUTO_ENV", "1")
 
     result = ask("ner", "test prompt")
-    # may be None if providers all skip, or string if some env is still set unexpectedly
-    # at minimum should not raise
-    assert result is None or isinstance(result, str)
+    # all providers must be skipped — no key set, no fallback
+    assert result is None
 
 
 def test_ask_unknown_task_raises():
