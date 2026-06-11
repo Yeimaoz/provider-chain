@@ -348,13 +348,42 @@ def _chat_gemini_once(
     system_instruction: Optional[dict] = None
     for m in messages:
         role = m.get("role", "user")
-        text = m.get("content", "")
-        if role == "system":
-            system_instruction = {"parts": [{"text": text}]}
-        elif role == "assistant":
-            contents.append({"role": "model", "parts": [{"text": text}]})
+        content = m.get("content", "")
+
+        if isinstance(content, list):
+            # Vision / multimodal: content is a list of OpenAI-format parts.
+            # Convert to Gemini native parts:
+            #   {"type": "image_url", "image_url": {"url": "data:<mime>;base64,<data>"}}
+            #     → {"inlineData": {"mimeType": "<mime>", "data": "<raw_base64>"}}
+            #   {"type": "text", "text": "<str>"}
+            #     → {"text": "<str>"}
+            gemini_parts: list[dict] = []
+            for item in content:
+                if item.get("type") == "image_url":
+                    data_url: str = item.get("image_url", {}).get("url", "")
+                    # data_url format: "data:<mime>;base64,<b64data>"
+                    if data_url.startswith("data:") and ";base64," in data_url:
+                        meta, b64data = data_url.split(";base64,", 1)
+                        mime_type = meta[len("data:"):]
+                    else:
+                        # Fallback: treat as opaque base64 with unknown mime
+                        b64data = data_url
+                        mime_type = "image/jpeg"
+                    gemini_parts.append(
+                        {"inlineData": {"mimeType": mime_type, "data": b64data}}
+                    )
+                elif item.get("type") == "text":
+                    gemini_parts.append({"text": item.get("text", "")})
+            parts_payload = gemini_parts
         else:
-            contents.append({"role": "user", "parts": [{"text": text}]})
+            parts_payload = [{"text": content}]
+
+        if role == "system":
+            system_instruction = {"parts": parts_payload}
+        elif role == "assistant":
+            contents.append({"role": "model", "parts": parts_payload})
+        else:
+            contents.append({"role": "user", "parts": parts_payload})
 
     body: dict = {
         "contents": contents,
@@ -390,6 +419,42 @@ def _chat_gemini_once(
         raise
 
 
+def _embed_gemini_once(
+    api_key: str,
+    model: str,
+    text: str,
+    timeout: float,
+) -> Optional[list[float]]:
+    """Gemini native embedding call.
+
+    POST https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent?key=...
+    Body: {"model": ..., "content": {"parts": [{"text": ...}]}}
+    Response: {"embedding": {"values": [...]}}
+
+    Auth via query param ``?key=``; no Authorization header.
+    """
+    base_url = PROVIDER_ENDPOINTS["gemini"][1]
+    url = f"{base_url}/models/{model}:embedContent?key={api_key}"
+    body = {
+        "model": f"models/{model}",
+        "content": {"parts": [{"text": text}]},
+    }
+    headers = {"Content-Type": "application/json", "User-Agent": "provider-chain/0.3.0"}
+    start = time.monotonic()
+    try:
+        resp = httpx.post(url, headers=headers, json=body, timeout=timeout)
+        resp.raise_for_status()
+        data = resp.json()
+        latency_ms = (time.monotonic() - start) * 1000
+        values = data["embedding"]["values"]
+        _log_usage("gemini", "embedding", model, 0, 0, latency_ms, success=True)
+        return values
+    except Exception:
+        latency_ms = (time.monotonic() - start) * 1000
+        _log_usage("gemini", "embedding", model, 0, 0, latency_ms, success=False)
+        raise
+
+
 def _embed_once(
     provider: ProviderName,
     env_val: str,
@@ -397,7 +462,13 @@ def _embed_once(
     text: str,
     timeout: float,
 ) -> Optional[list[float]]:
-    """Single attempt at /embeddings. Returns vector or None."""
+    """Single attempt at embeddings. Returns vector or None.
+
+    Gemini uses native embedContent API; others use OpenAI-compat /embeddings.
+    """
+    if provider == "gemini":
+        return _embed_gemini_once(env_val, model, text, timeout)
+
     url = _build_url(provider, env_val, "embeddings")
     headers = _build_headers(provider, env_val)
     body = {"model": model, "input": text}
@@ -516,9 +587,10 @@ def ask(
 def embed(text: str, *, max_tokens: int = 0) -> Optional[list[float]]:
     """Return embedding vector for text, or None if all providers fail.
 
-    Only providers with a non-None embedding model are tried:
-    - ollama (bge-m3)
-    - openrouter (openai/text-embedding-3-small)
+    Providers with a non-None embedding model are tried in PROVIDERS order:
+    - gemini (text-embedding-004) — native embedContent API
+    - openrouter (openai/text-embedding-3-small) — OpenAI-compat /embeddings
+    - ollama (bge-m3) — OpenAI-compat /embeddings
 
     Args:
         text:       Input text to embed.
