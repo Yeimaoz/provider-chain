@@ -1,12 +1,15 @@
-"""llm_chain.py — 4-tier task-aware LLM provider chain
+"""chain.py — 5-tier task-aware LLM provider chain
 
-Worldmonitor scripts/lib/llm-chain.cjs:18-49 啟發（Ollama → Groq → DeepSeek → OpenRouter）。
+Worldmonitor scripts/lib/llm-chain.cjs:18-49 啟發，v0.3.0 起改 Gemini-first 5-tier 架構。
 
-Provider fallback 順序：
-  1. Ollama (local, free, fast — preferred)
-  2. Groq  (cloud, free tier, fast inference)
-  3. DeepSeek (cloud, cheap, strong reasoning)
-  4. OpenRouter (cloud, universal fallback)
+Provider fallback 順序（預設 PROVIDERS）：
+  1. Gemini      (Google native API, 1500 RPD free)
+  2. OpenRouter  (cloud, universal fallback with :free models)
+  3. Groq        (cloud, free tier, fast inference)
+  4. DeepSeek    (cloud, cheap, strong reasoning)
+  5. Ollama      (local, zero cost, offline fallback)
+
+多數 task 走 TASK_PROVIDERS per-task override；PROVIDERS 是未指定 task 的 fallback 順序。
 
 Task routing:
   ner         — entity extraction (short, fast)
@@ -14,9 +17,9 @@ Task routing:
   deep_reason — chain-of-thought / reasoning
   code        — code generation / review
   vision      — image + text multimodal
-  embedding   — vector embedding
+  embedding   — vector embedding (gemini / openrouter / ollama)
 
-Auto env load from python/order_server/.env (same pattern as lib/notify/discord.py).
+Auto env load: once per process from os.environ, then ./.env (unless disabled).
 Silent fail: all exceptions are caught; returns None when all providers fail.
 """
 from __future__ import annotations
@@ -27,10 +30,16 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
 from typing import Literal, Optional
 
 import httpx
+
+try:
+    _VERSION = _pkg_version("provider-chain")
+except PackageNotFoundError:  # pragma: no cover
+    _VERSION = "dev"
 
 logger = logging.getLogger(__name__)
 
@@ -248,7 +257,7 @@ def _get_env(key: str) -> Optional[str]:
 
 def _build_headers(provider: ProviderName, env_val: str) -> dict[str, str]:
     """Build HTTP headers for a given provider."""
-    base = {"Content-Type": "application/json", "User-Agent": "provider-chain/0.1.0"}
+    base = {"Content-Type": "application/json", "User-Agent": f"provider-chain/{_VERSION}"}
     if provider == "ollama":
         # env_val is the base URL, not an API key
         # OLLAMA_API_KEY is optional; add if set
@@ -395,7 +404,7 @@ def _chat_gemini_once(
     if system_instruction is not None:
         body["systemInstruction"] = system_instruction
 
-    headers = {"Content-Type": "application/json", "User-Agent": "provider-chain/0.3.0"}
+    headers = {"Content-Type": "application/json", "User-Agent": f"provider-chain/{_VERSION}"}
     start = time.monotonic()
     try:
         resp = httpx.post(url, headers=headers, json=body, timeout=timeout)
@@ -439,7 +448,7 @@ def _embed_gemini_once(
         "model": f"models/{model}",
         "content": {"parts": [{"text": text}]},
     }
-    headers = {"Content-Type": "application/json", "User-Agent": "provider-chain/0.3.0"}
+    headers = {"Content-Type": "application/json", "User-Agent": f"provider-chain/{_VERSION}"}
     start = time.monotonic()
     try:
         resp = httpx.post(url, headers=headers, json=body, timeout=timeout)
@@ -508,7 +517,7 @@ def ask(
     - required env var is missing.
 
     Retry policy:
-    - 5xx: retry once with 1s backoff (exponential: 1s, 2s).
+    - 5xx: retry once after 1s (range(2) → one retry with wait=2**0=1s).
     - 4xx: no retry, immediately fallback to next provider.
     - Timeout / network error: no retry, fallback.
 
@@ -561,7 +570,7 @@ def ask(
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
                 if status >= 500 and attempt == 0:
-                    wait = 2 ** attempt  # 1s on first retry
+                    wait = 2 ** attempt  # attempt==0 → 1s; only one retry total
                     logger.warning(
                         f"[llm_chain] {provider} 5xx ({status}), retry in {wait}s"
                     )
@@ -578,7 +587,9 @@ def ask(
                 break
 
         if last_exc:
-            logger.debug(f"[llm_chain] {provider} gave up: {last_exc}")
+            # Log exception type only — not the full message, which may contain
+            # the Gemini API key embedded in the request URL query string (?key=...).
+            logger.debug(f"[llm_chain] {provider} gave up: {type(last_exc).__name__}")
 
     logger.warning(f"[llm_chain] all providers failed for task={task}")
     return None

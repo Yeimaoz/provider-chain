@@ -14,7 +14,7 @@ This library unifies multi-provider fallback, task-aware routing, and prompt saf
 ## Install
 
 ```bash
-pip install "git+https://github.com/Yeimaoz/provider-chain.git@v1.0.0"
+pip install "git+https://github.com/Yeimaoz/provider-chain.git@v1.0.1"
 ```
 
 ## Quick Start
@@ -65,11 +65,15 @@ result = ask("deep_reason", "Explain why momentum works in small-cap stocks", ma
 
 Default fallback order (highest priority first):
 
-1. **Gemini** (Google, 1500 RPD free)
-2. **Groq** (cloud, free tier, fast inference)
-3. **DeepSeek** (cloud, cheap, strong reasoning)
-4. **OpenRouter** (cloud, universal fallback with `:free` models)
+1. **Gemini** (Google native API, 1500 RPD free)
+2. **OpenRouter** (cloud, universal fallback with `:free` models)
+3. **Groq** (cloud, free tier, fast inference)
+4. **DeepSeek** (cloud, cheap, strong reasoning)
 5. **Ollama** (local, zero cost, no network needed)
+
+> **Note:** Most tasks use per-task `TASK_PROVIDERS` overrides; the order above is the
+> default `PROVIDERS` list used when no task-specific override exists.
+> See [`TASK_PROVIDERS` in chain.py](src/provider_chain/chain.py) for per-task order.
 
 The chain automatically skips any provider whose API key is not set.
 
@@ -77,12 +81,12 @@ The chain automatically skips any provider whose API key is not set.
 
 | Task | Gemini | Groq | DeepSeek | OpenRouter | Ollama |
 |---|---|---|---|---|---|
-| `ner` | gemini-2.0-flash | llama-3.3-70b | deepseek-chat | gemini-2.0-flash:free | qwen2.5:7b |
-| `summary_zh` | gemini-2.0-flash | llama-3.3-70b | deepseek-chat | gemini-2.0-flash:free | glm4:9b |
-| `deep_reason` | gemini-2.0-flash | — | deepseek-reasoner | openai/o1-mini | deepseek-r1:14b |
-| `code` | gemini-2.0-flash | llama-3.3-70b | deepseek-coder | gemini-2.0-flash:free | qwen2.5-coder:7b |
-| `vision` | gemini-2.0-flash | — | — | gemini-2.0-flash:free | qwen2.5vl:7b |
-| `embedding` | — | — | — | openai/text-embedding-3-small | bge-m3 |
+| `ner` | gemini-2.0-flash | llama-3.3-70b-versatile | deepseek-chat | openai/gpt-oss-120b:free | qwen2.5:7b |
+| `summary_zh` | gemini-2.0-flash | llama-3.3-70b-versatile | deepseek-chat | openai/gpt-oss-120b:free | glm4:9b |
+| `deep_reason` | gemini-2.0-flash-thinking-exp | — | deepseek-reasoner | openai/o1-mini | deepseek-r1:14b |
+| `code` | gemini-2.0-flash | llama-3.3-70b-versatile | deepseek-coder | google/gemini-2.0-flash | qwen2.5-coder:7b |
+| `vision` | gemini-2.0-flash | — | — | google/gemini-2.0-flash | qwen2.5vl:7b |
+| `embedding` | text-embedding-004 | — | — | openai/text-embedding-3-small | bge-m3 |
 
 ## Prompt Injection Defense
 
