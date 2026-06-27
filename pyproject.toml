@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "provider-chain"
-version = "1.0.1"
+version = "1.1.0"
 description = "Task-aware LLM provider chain with N-tier fallback (Gemini / Groq / DeepSeek / OpenRouter / Ollama)"
 authors = [{name = "Li-Cheng Zheng"}]
 license = "MIT"

@@ -99,21 +99,21 @@ TASK_MODEL_MATRIX: dict[TaskType, dict[ProviderName, Optional[str]]] = {
         "gemini":     "gemini-2.0-flash",
         "ollama":     "qwen2.5:7b",
         "groq":       "llama-3.3-70b-versatile",
-        "deepseek":   "deepseek-chat",
+        "deepseek":   "deepseek-v4-flash",  # v1.1.0: chat→v4-flash（快、非 reasoning、付費 key 無限流），gemini 配額爆時的可靠 fallback
         "openrouter": "openai/gpt-oss-120b:free",  # v0.4.0: 切到 free tier reasoning model（中文 NER 質量驗過）
     },
     "summary_zh": {
         "gemini":     "gemini-2.0-flash",
         "ollama":     "glm4:9b",
         "groq":       "llama-3.3-70b-versatile",
-        "deepseek":   "deepseek-chat",
+        "deepseek":   "deepseek-v4-flash",  # v1.1.0
         "openrouter": "openai/gpt-oss-120b:free",
     },
     "deep_reason": {
-        "gemini":     "gemini-2.0-flash-thinking-exp",
+        "gemini":     "gemini-2.5-flash",   # v1.1.0: 2.0-flash-thinking-exp 已退役(404)，切 2.5-flash
         "ollama":     "deepseek-r1:14b",
         "groq":       None,                       # groq does not host reasoning models
-        "deepseek":   "deepseek-reasoner",
+        "deepseek":   "deepseek-v4-pro",    # v1.1.0: reasoner→v4-pro（1M input context，可吞整批語料）
         "openrouter": "openai/o1-mini",
     },
     "code": {
@@ -160,8 +160,9 @@ LAST_USED: dict[str, str | None] = {"provider": None, "model": None, "task": Non
 #       disabled (per consumer convention), so tier-2 ollama 只是 add 50-200ms
 #       conn-refused latency before falling through to next cloud provider.
 TASK_PROVIDERS: dict[TaskType, list[ProviderName]] = {
-    "summary_zh":  ["gemini", "groq", "openrouter", "ollama"],
-    "ner":         ["gemini", "groq", "openrouter", "ollama"],
+    # v1.1.0: deepseek 加進 fast task chain（free tier 全爆時的付費可靠 fallback，墊在 ollama 之前）
+    "summary_zh":  ["gemini", "groq", "openrouter", "deepseek", "ollama"],
+    "ner":         ["gemini", "groq", "openrouter", "deepseek", "ollama"],
     "vision":      ["gemini", "openrouter", "ollama"],
     "deep_reason": ["gemini", "deepseek", "openrouter", "ollama"],
     "code":        ["gemini", "groq", "openrouter", "ollama"],
